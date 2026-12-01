@@ -1,0 +1,109 @@
+{
+  "properties": {
+    "displayName": "Enable advanced platform metrics for all Azure Blob Storage containers",
+    "description": "Enables Container Blob Capacity and Container Blob Count across all containers on in-scope Azure Blob Storage accounts. Existing accounts require a remediation task. Advanced platform metrics are billable.",
+    "policyType": "Custom",
+    "mode": "Indexed",
+    "metadata": {
+      "category": "Storage",
+      "version": "1.0.0"
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Effect",
+          "description": "Deploy the all-containers rule, report noncompliance without changing resources, or disable the policy."
+        },
+        "allowedValues": ["DeployIfNotExists", "AuditIfNotExists", "Disabled"],
+        "defaultValue": "DeployIfNotExists"
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Storage/storageAccounts"
+          },
+          {
+            "anyOf": [
+              {
+                "field": "kind",
+                "equals": "BlockBlobStorage"
+              },
+              {
+                "allOf": [
+                  {
+                    "field": "kind",
+                    "in": ["StorageV2", "Storage", "BlobStorage"]
+                  },
+                  {
+                    "field": "Microsoft.Storage/storageAccounts/sku.tier",
+                    "equals": "Standard"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]",
+        "details": {
+          "type": "Microsoft.Storage/storageAccounts/advancedPlatformMetrics",
+          "name": "[concat(field('name'), '/ContainerLevelCapacityMetrics')]",
+          "evaluationDelay": "AfterProvisioningSuccess",
+          "existenceCondition": {
+            "allOf": [
+              {
+                "field": "Microsoft.Storage/storageAccounts/advancedPlatformMetrics/enabled",
+                "equals": true
+              },
+              {
+                "field": "Microsoft.Storage/storageAccounts/advancedPlatformMetrics/ruleConfig.filterType",
+                "equals": "AllContainersFilter"
+              }
+            ]
+          },
+          "roleDefinitionIds": [
+            "/providers/Microsoft.Authorization/roleDefinitions/17d1049b-9a84-46fb-8f53-869881c3d3ab"
+          ],
+          "deployment": {
+            "properties": {
+              "mode": "Incremental",
+              "template": {
+                "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                "contentVersion": "1.0.0.0",
+                "parameters": {
+                  "storageAccountName": {
+                    "type": "string"
+                  }
+                },
+                "resources": [
+                  {
+                    "type": "Microsoft.Storage/storageAccounts/advancedPlatformMetrics",
+                    "apiVersion": "2026-04-01",
+                    "name": "[concat(parameters('storageAccountName'), '/ContainerLevelCapacityMetrics')]",
+                    "properties": {
+                      "enabled": true,
+                      "ruleConfig": {
+                        "filterType": "AllContainersFilter",
+                        "filterValues": []
+                      }
+                    }
+                  }
+                ]
+              },
+              "parameters": {
+                "storageAccountName": {
+                  "value": "[field('name')]"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
